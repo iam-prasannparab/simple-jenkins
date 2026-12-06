@@ -1,0 +1,15 @@
+grafana:
+  enabled: true
+  adminPassword: Admin12345
+  service:
+    type: LoadBalancer
+  defaultDashboardsEnabled: true
+
+prometheus:
+  prometheusSpec:
+    retention: 6h
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorNamespaceSelector: {}
+
+alertmanager:
+  enabled: false

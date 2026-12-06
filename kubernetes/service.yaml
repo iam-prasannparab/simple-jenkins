@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: simple-app
+  namespace: simple-app
+  labels:
+    app: simple-app
+spec:
+  type: LoadBalancer
+  selector:
+    app: simple-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,108 @@
+pipeline {
+    agent any
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    environment {
+        APP_NAME          = 'simple-app'
+        DOCKERHUB_USER    = 'yourdockerhubuser'
+        AWS_REGION        = 'us-east-1'
+        EKS_CLUSTER       = 'simple-eks'
+        K8S_NAMESPACE     = 'simple-app'
+        ARTIFACTORY_URL   = 'http://localhost:8081/artifactory'
+        ARTIFACTORY_REPO  = 'example-repo-local'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build and Unit Test') {
+            steps {
+                sh 'mvn -f app/pom.xml clean package'
+            }
+            post {
+                always {
+                    junit 'app/target/surefire-reports/*.xml', allowEmptyResults: true
+                }
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                withSonarQubeEnv('sonar') {
+                    sh 'mvn -f app/pom.xml org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectBaseDir=app -Dsonar.projectKey=simple-app -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_AUTH_TOKEN"'
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('Publish WAR to Artifactory') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'artifactory-creds', usernameVariable: 'ART_USER', passwordVariable: 'ART_PASS')]) {
+                    sh '''
+                        curl -f -u "$ART_USER:$ART_PASS" \
+                          -T app/target/simple-app.war \
+                          "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/com/example/simple-app/$BUILD_NUMBER/simple-app-$BUILD_NUMBER.war"
+                    '''
+                }
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                sh 'docker build -t "$DOCKERHUB_USER/simple-app:$BUILD_NUMBER" -f app/Dockerfile app'
+            }
+        }
+
+        stage('Push Docker Image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker push "$DOCKERHUB_USER/simple-app:$BUILD_NUMBER"
+                        docker tag "$DOCKERHUB_USER/simple-app:$BUILD_NUMBER" "$DOCKERHUB_USER/simple-app:latest"
+                        docker push "$DOCKERHUB_USER/simple-app:latest"
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to EKS') {
+            steps {
+                sh '''
+                    aws eks update-kubeconfig --region "$AWS_REGION" --name "$EKS_CLUSTER"
+                    kubectl apply -f kubernetes/namespace.yaml
+                    kubectl apply -f kubernetes/service.yaml
+                    sed "s|yourdockerhubuser/simple-app:latest|$DOCKERHUB_USER/simple-app:$BUILD_NUMBER|g" kubernetes/deployment.yaml | kubectl apply -f -
+                    kubectl -n "$K8S_NAMESPACE" rollout status deployment/simple-app --timeout=180s
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'app/target/*.war', allowEmptyArchive: true
+        }
+        success {
+            echo "Deployment of ${env.APP_NAME} build ${env.BUILD_NUMBER} completed successfully."
+        }
+        failure {
+            echo "Pipeline failed. Check the stage logs above."
+        }
+    }
+}

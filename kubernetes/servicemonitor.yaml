@@ -1,0 +1,18 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: simple-app
+  namespace: simple-app
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: simple-app
+  namespaceSelector:
+    matchNames:
+      - simple-app
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 30s
