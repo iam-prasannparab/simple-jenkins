@@ -8,8 +8,8 @@ pipeline {
 
     environment {
         APP_NAME          = 'simple-app'
-        DOCKERHUB_USER    = 'yourdockerhubuser'
-        AWS_REGION        = 'us-east-1'
+        DOCKERHUB_USER    = 'iamprasannparab'
+        AWS_REGION        = 'ap-south-1'
         EKS_CLUSTER       = 'simple-eks'
         K8S_NAMESPACE     = 'simple-app'
         ARTIFACTORY_URL   = 'http://localhost:8081/artifactory'
@@ -87,7 +87,7 @@ pipeline {
                     aws eks update-kubeconfig --region "$AWS_REGION" --name "$EKS_CLUSTER"
                     kubectl apply -f kubernetes/namespace.yaml
                     kubectl apply -f kubernetes/service.yaml
-                    sed "s|yourdockerhubuser/simple-app:latest|$DOCKERHUB_USER/simple-app:$BUILD_NUMBER|g" kubernetes/deployment.yaml | kubectl apply -f -
+                    sed "s|iamprasannparab/simple-app:latest|$DOCKERHUB_USER/simple-app:$BUILD_NUMBER|g" kubernetes/deployment.yaml | kubectl apply -f -
                     kubectl -n "$K8S_NAMESPACE" rollout status deployment/simple-app --timeout=180s
                 '''
             }

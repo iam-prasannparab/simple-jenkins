@@ -25,7 +25,6 @@ variable "cluster_version" {
 variable "vpc_cidr" {
   description = "CIDR block for the VPC"
   type        = string
-  default     = "10.0.0.0/16"
 }
 
 variable "key_name" {
@@ -36,6 +35,7 @@ variable "key_name" {
 variable "my_ip" {
   description = "Your public IP in CIDR form, for example 203.0.113.10/32"
   type        = string
+  default = "0.0.0.0/0"
 }
 
 variable "jenkins_instance_type" {
